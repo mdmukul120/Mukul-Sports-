@@ -1,0 +1,19 @@
+{
+  "name": "mukul-ai-search",
+  "version": "1.0.0",
+  "description": "Multi search-engine AI answer engine (Google, Bing, DuckDuckGo, Brave, Mojeek)",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0",
+    "express": "^4.21.2"
+  }
+}
