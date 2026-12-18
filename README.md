@@ -33,6 +33,11 @@
 - **ভাষা অটো-ডিটেক্ট** — বাংলা প্রশ্নে বাংলা উত্তর, ইংরেজিতে ইংরেজি
 - **বিনা key-তেও চলে** — LLM key না থাকলে সব ইঞ্জিনের AI-উত্তর ও স্নিপেট মিলিয়ে ফ্রি সারাংশ দেয়
 
+## লাইভ (Vercel)
+
+- **Production:** https://mukul-ai-mdmukul120s-projects.vercel.app
+- প্রজেক্ট: Vercel → `mdmukul120's projects` → **mukul-ai** (GitHub রিপোর্ট `mdmukul120/Mukul-Sports-` এর `main` ব্রান্চ থেকে ডিপ্লয় হয়)
+
 ## দ্রুত শুরু
 
 ```bash
@@ -81,14 +86,16 @@ SERPER_API_KEY=...
 
 ## ডিপ্লয়
 
-যেকোনো Node 18+ হোস্টে (VPS, Railway, Render ইত্যাদি):
+**Vercel (সহজ পদ্ধতি):** এই রিপোর্ট GitHub-এ যুক্ত থাকলে Vercel প্রজেক্ট `mukul-ai` নিজে থেকেই ডিপ্লয় করে — `vercel.json` ও `api/` ফাংশনগুলো সব কনফিগ সেট করে দেয় (static: `public/`, functions: `api/answer.js`, `api/health.js`, maxDuration 60s)।
+
+**যেকোনো Node 18+ হোস্টে (VPS, Railway, Render ইত্যাদি):**
 
 ```bash
 npm ci --omit=dev
 PORT=3000 npm start
 ```
 
-Env variable হিসেবে LLM key ও `SERPER_API_KEY` সেট করুন।
+Env variable হিসেবে LLM key ও `SERPER_API_KEY` সেট করুন (Vercel: Project → Settings → Environment Variables)।
 
 ## সীমাবদ্ধতা
 
