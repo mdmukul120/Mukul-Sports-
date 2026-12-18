@@ -185,15 +185,30 @@ function updateEngineChip(chip, info) {
 
 /* ---------------- SSE client ---------------- */
 async function streamAnswer(query) {
-  const res = await fetch('/api/answer', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query }),
-  });
+  const controller = new AbortController();
+  const overallTimer = setTimeout(() => controller.abort(), 120000);
+  let res;
+  try {
+    res = await fetch('/api/answer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query }),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    clearTimeout(overallTimer);
+    throw new Error(
+      err.name === 'AbortError'
+        ? 'সার্ভার সাড়া দিচ্ছে না (২ মিনিট শেষ) — /api/health চেক করুন'
+        : 'সার্ভারে সংযোগ করা যায়নি — কিছুক্ষণ পর আবার চেষ্টা করুন',
+    );
+  }
 
-  if (!res.ok && !res.body) {
+  // Non-SSE error response (e.g. 400/500 JSON) — surface its message.
+  if (!res.ok) {
+    clearTimeout(overallTimer);
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `HTTP ${res.status}`);
+    throw new Error(err.error || err.message || `সার্ভার ত্রুটি (HTTP ${res.status})`);
   }
 
   const msg = createAiMessage();
@@ -209,8 +224,21 @@ async function streamAnswer(query) {
   let engineCount = 0;
   let sourcesShown = false;
   let finished = false;
+  let lastEventAt = Date.now();
+  let watchdogWarned = false;
   const cursor = document.createElement('span');
   cursor.className = 'cursor';
+
+  // If the server goes silent for 30s, tell the user instead of spinning forever.
+  const watchdog = setInterval(() => {
+    if (finished) return;
+    if (Date.now() - lastEventAt > 30000 && !watchdogWarned) {
+      watchdogWarned = true;
+      statusEl.innerHTML =
+        '<div class="error-box">⏳ সার্ভার থেকে ৩০ সেকেন্ড ধরে কোনো তথ্য আসছে না। ' +
+        'সম্ভবত সার্ভার সমস্যা হয়েছে — <a href="/api/health" target="_blank" rel="noopener" style="color:var(--accent)">/api/health</a> খুলে দেখুন, তারপর আবার চেষ্টা করুন।</div>';
+    }
+  }, 5000);
 
   const paint = () => {
     answerEl.innerHTML = renderMarkdown(answerText);
@@ -225,6 +253,7 @@ async function streamAnswer(query) {
   let dataStr = '';
 
   const handlePayload = (payload) => {
+    lastEventAt = Date.now();
     switch (event) {
       case 'engine': {
         engineCount += 1;
@@ -291,32 +320,46 @@ async function streamAnswer(query) {
     }
   };
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const chunks = buffer.split('\n\n');
-    buffer = chunks.pop() || '';
-    for (const chunk of chunks) {
-      event = 'message';
-      dataStr = '';
-      for (const line of chunk.split('\n')) {
-        if (line.startsWith('event: ')) event = line.slice(7).trim();
-        else if (line.startsWith('data: ')) dataStr += line.slice(6);
-      }
-      if (!dataStr) continue;
-      try {
-        handlePayload(JSON.parse(dataStr));
-      } catch {
-        /* skip malformed */
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const chunks = buffer.split('\n\n');
+      buffer = chunks.pop() || '';
+      for (const chunk of chunks) {
+        event = 'message';
+        dataStr = '';
+        for (const line of chunk.split('\n')) {
+          if (line.startsWith('event: ')) event = line.slice(7).trim();
+          else if (line.startsWith('data: ')) dataStr += line.slice(6);
+        }
+        if (!dataStr) continue;
+        try {
+          handlePayload(JSON.parse(dataStr));
+        } catch {
+          /* skip malformed */
+        }
       }
     }
+  } catch (err) {
+    if (err && (err.name === 'AbortError' || /abort/i.test(err.message || ''))) {
+      statusEl.innerHTML =
+        '<div class="error-box">⏳ সার্ভার দীর্ঘ সময় ধরে সাড়া দিচ্ছে না (২ মিনিট শেষ)। কিছুক্ষণ পর আবার চেষ্টা করুন।</div>';
+      return msg;
+    }
+    throw err;
+  } finally {
+    clearTimeout(overallTimer);
+    clearInterval(watchdog);
+    finished = true;
   }
 
-  finished = true;
   if (answerEl.querySelector('.cursor')) answerEl.querySelector('.cursor').remove();
   if (!answerText) {
-    statusEl.innerHTML = '<div class="error-box">❌ কোনো উত্তর আসেনি। আবার চেষ্টা করুন।</div>';
+    statusEl.innerHTML =
+      '<div class="error-box">❌ কোনো উত্তর আসেনি। আবার চেষ্টা করুন। ' +
+      '(সমস্যা থাকলে <a href="/api/health" target="_blank" rel="noopener" style="color:var(--accent)">/api/health</a> খুলে দেখুন)</div>';
   }
   return msg;
 }

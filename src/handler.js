@@ -1,34 +1,61 @@
 // Framework-agnostic request handlers (plain Node req/res) so the same logic
 // runs both in the local Express server (src/server.js) and as Vercel
 // serverless functions (api/*.js). Must stay Express-free.
+//
+// Design notes for serverless robustness:
+// - SSE headers + a `start` event are sent IMMEDIATELY, so the client always
+//   gets feedback even if body parsing or the search pipeline fails later.
+// - Body reading has a hard timeout and handles pre-parsed bodies (Vercel may
+//   populate req.body, a string, or leave the stream already consumed).
+// - A keepalive comment is written every 8s so proxies don't stall the stream.
+// - Every failure path emits `event: error` — never a silent hang.
 import { searchAll } from './search.js';
 import { produceAnswer, resolveLlm } from './answer.js';
 import { detectLang } from './util.js';
 
-/** Read JSON body: works with pre-parsed req.body (Express/Vercel) or raw stream. */
+const BODY_TIMEOUT = 8000;
+const PING_INTERVAL = 8000;
+
+function safeJson(str) {
+  try {
+    return JSON.parse(str);
+  } catch {
+    return null;
+  }
+}
+
+/** Read JSON body: pre-parsed req.body (Express/Vercel), raw string, or stream. */
 function readBody(req) {
-  if (req.body && typeof req.body === 'object') return Promise.resolve(req.body);
-  return new Promise((resolve, reject) => {
+  // Already parsed by the framework/platform.
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    return Promise.resolve(req.body);
+  }
+  if (typeof req.body === 'string' && req.body.length) {
+    return Promise.resolve(safeJson(req.body) || {});
+  }
+  // Stream already consumed without a parsed body — don't wait forever.
+  if (req.readableEnded || req.destroyed) return Promise.resolve({});
+
+  return new Promise((resolve) => {
     let data = '';
-    let size = 0;
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(val);
+    };
+    const timer = setTimeout(() => finish({}), BODY_TIMEOUT);
     req.on('data', (chunk) => {
-      size += chunk.length;
-      if (size > 1_000_000) {
-        reject(new Error('request body too large'));
-        req.destroy?.();
-        return;
-      }
       data += chunk;
+      if (data.length > 1_000_000) finish({});
     });
     req.on('end', () => {
-      if (!data) return resolve({});
-      try {
-        resolve(JSON.parse(data));
-      } catch {
-        reject(new Error('invalid JSON body'));
-      }
+      if (!data) return finish({});
+      finish(safeJson(data) || {});
     });
-    req.on('error', reject);
+    req.on('error', () => finish({}));
+    req.on('aborted', () => finish({}));
   });
 }
 
@@ -40,6 +67,7 @@ function sseSend(res) {
     'X-Accel-Buffering': 'no',
   });
   return (event, data) => {
+    if (res.writableEnded || res.destroyed) return;
     res.write(`event: ${event}\n`);
     res.write(`data: ${JSON.stringify(data)}\n\n`);
   };
@@ -54,35 +82,39 @@ export function healthHandler(_req, res) {
 
 /** POST /api/answer — SSE stream of search progress + answer. */
 export async function answerHandler(req, res) {
-  let body;
-  try {
-    body = await readBody(req);
-  } catch (err) {
-    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: err.message }));
-    return;
-  }
-
-  const query = String(body?.query || '').trim().slice(0, 500);
-  if (!query) {
-    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ error: 'query is required' }));
-    return;
-  }
-
+  // 1) Open the stream FIRST so the client immediately sees progress.
   const send = sseSend(res);
   const started = Date.now();
   let closed = false;
-  // Detect premature client disconnect (NOT mere request completion —
-  // req.on('close') fires as soon as the body has been read).
+  let finished = false;
   res.on('close', () => {
     if (!res.writableEnded) closed = true;
   });
 
-  try {
-    send('start', { query, lang: detectLang(query), startedAt: started });
+  const ping = setInterval(() => {
+    if (!closed && !res.writableEnded && !res.destroyed) res.write(': ping\n\n');
+  }, PING_INTERVAL);
 
-    // 1) Search across all engines (progress streamed per engine).
+  const done = () => {
+    if (finished) return;
+    finished = true;
+    clearInterval(ping);
+    if (!closed && !res.writableEnded) res.end();
+  };
+
+  try {
+    send('start', { startedAt: started });
+
+    // 2) Read the query (bounded — cannot hang).
+    const body = await readBody(req);
+    const query = String(body?.query || '').trim().slice(0, 500);
+    if (!query) {
+      send('error', { message: 'query is required' });
+      return done();
+    }
+    send('ready', { query, lang: detectLang(query) });
+
+    // 3) Search across all engines (progress streamed per engine).
     const data = await searchAll(query, {
       onEngine: (info) => {
         if (!closed) send('engine', info);
@@ -116,7 +148,7 @@ export async function answerHandler(req, res) {
       );
     }
 
-    // 2) Synthesize the answer (streamed token-by-token when LLM is configured).
+    // 4) Synthesize the answer (streamed token-by-token when LLM is configured).
     let answerText = '';
     const result = await produceAnswer(data, (delta) => {
       if (!closed) {
@@ -146,9 +178,8 @@ export async function answerHandler(req, res) {
   } catch (err) {
     if (!closed) {
       send('error', { message: err?.message || 'Something went wrong' });
-      res.end();
     }
-    return;
+  } finally {
+    done();
   }
-  if (!closed) res.end();
 }
