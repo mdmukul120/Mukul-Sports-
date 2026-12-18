@@ -2,10 +2,11 @@
 import * as cheerio from 'cheerio';
 import { cleanText, canonicalUrl } from './util.js';
 
-const FETCH_TIMEOUT = 9000;
-const MAX_BYTES = 600_000;
-const MAX_PAGES = 6;
-const TEXT_PER_PAGE = 3500;
+const IS_VERCEL = !!process.env.VERCEL;
+const FETCH_TIMEOUT = IS_VERCEL ? 6000 : 9000;
+const MAX_BYTES = IS_VERCEL ? 400_000 : 600_000;
+const MAX_PAGES = IS_VERCEL ? 5 : 6;
+const TEXT_PER_PAGE = IS_VERCEL ? 2800 : 3500;
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) ' +

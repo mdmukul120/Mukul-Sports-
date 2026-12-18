@@ -4,6 +4,11 @@ import { ENGINES } from './engines/index.js';
 import { canonicalUrl, detectLang } from './util.js';
 import { fetchPages } from './extract.js';
 
+// On serverless (Vercel) keep worst-case latency inside the function limit:
+// search ≤ 8s + page fetch ≤ 6s + LLM ≤ 45s ≈ 59s < 60s maxDuration.
+const IS_VERCEL = !!process.env.VERCEL;
+const ENGINE_TIMEOUT = IS_VERCEL ? 8000 : 12000;
+
 /**
  * Search every engine in parallel.
  * @param {string} query
@@ -17,7 +22,10 @@ export async function searchAll(query, opts = {}) {
   const jobs = ENGINES.map(async (engine) => {
     const started = Date.now();
     try {
-      const { results = [], aiAnswer = null } = await engine.search(query, { lang });
+      const { results = [], aiAnswer = null } = await engine.search(query, {
+        lang,
+        timeout: ENGINE_TIMEOUT,
+      });
       const info = { engine: engine.name, ok: true, count: results.length, ms: Date.now() - started };
       onEngine(info);
       return { engine: engine.name, ok: true, results, aiAnswer, ms: info.ms };

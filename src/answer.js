@@ -95,7 +95,8 @@ function buildPrompt(query, lang, context) {
 /** Stream the LLM answer; calls onDelta(textChunk) as tokens arrive. */
 async function streamLlm({ llm, prompt, onDelta }) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 60000);
+  const llmTimeout = process.env.VERCEL ? 45000 : 60000;
+  const timer = setTimeout(() => controller.abort(), llmTimeout);
   try {
     const res = await fetch(`${llm.baseUrl}/chat/completions`, {
       method: 'POST',
