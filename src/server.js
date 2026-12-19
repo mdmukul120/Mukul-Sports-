@@ -4,7 +4,7 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { answerHandler, healthHandler } from './handler.js';
-import { resolveLlm } from './answer.js';
+import { resolveLlm, resolveFreeLlm } from './answer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -25,8 +25,10 @@ app.post('/api/answer', (req, res) => {
 });
 
 app.listen(PORT, '0.0.0.0', () => {
-  const llm = resolveLlm();
+  const llm = resolveLlm() || resolveFreeLlm();
   console.log(`Mukul AI Search running on http://0.0.0.0:${PORT}`);
-  console.log(`LLM: ${llm ? `${llm.provider} (${llm.model})` : 'not configured — free fallback mode'}`);
-  console.log(`Google: ${process.env.SERPER_API_KEY ? 'Serper API' : 'scrape mode'}`);
+  console.log(
+    `AI: ${llm ? `${llm.provider} (${llm.model})${llm.free ? ' — free, no key' : ''}` : 'disabled'}`,
+  );
+  console.log(`Engines: Google${process.env.SERPER_API_KEY ? ' (Serper API)' : ' (scrape)'}, Bing (scrape)`);
 });

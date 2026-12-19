@@ -10,7 +10,7 @@
 // - A keepalive comment is written every 8s so proxies don't stall the stream.
 // - Every failure path emits `event: error` — never a silent hang.
 import { searchAll } from './search.js';
-import { produceAnswer, resolveLlm } from './answer.js';
+import { produceAnswer, resolveLlm, resolveFreeLlm } from './answer.js';
 import { detectLang } from './util.js';
 
 const BODY_TIMEOUT = 8000;
@@ -75,9 +75,17 @@ function sseSend(res) {
 
 /** GET /api/health */
 export function healthHandler(_req, res) {
-  const llm = resolveLlm();
+  const keyed = resolveLlm();
+  const active = keyed || resolveFreeLlm();
   res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-  res.end(JSON.stringify({ ok: true, llm: llm ? llm.provider : null }));
+  res.end(
+    JSON.stringify({
+      ok: true,
+      llm: active ? active.provider : null,
+      free: !keyed && !!active,
+      model: active ? active.model : null,
+    }),
+  );
 }
 
 /** POST /api/answer — SSE stream of search progress + answer. */
@@ -169,6 +177,7 @@ export async function answerHandler(req, res) {
         mode: result.mode,
         provider: result.provider || null,
         model: result.model || null,
+        free: !!result.free,
         llmError: result.llmError || null,
         lang: data.lang,
         engines: data.engines,

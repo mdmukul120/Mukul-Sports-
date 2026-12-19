@@ -1,8 +1,7 @@
-// Engine registry — order matters only for display.
+// Engine registry — only Google + Bing (per product decision).
+// Other adapters (duckduckgo, brave, mojeek) remain in the codebase with
+// their tests, but are not registered, so they never run in production.
 import * as google from './google.js';
 import * as bing from './bing.js';
-import * as duckduckgo from './duckduckgo.js';
-import * as brave from './brave.js';
-import * as mojeek from './mojeek.js';
 
-export const ENGINES = [google, bing, duckduckgo, brave, mojeek];
+export const ENGINES = [google, bing];

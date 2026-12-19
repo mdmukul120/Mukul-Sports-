@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fallbackAnswer, produceAnswer, resolveLlm, buildPrompt } from '../src/answer.js';
+import { fallbackAnswer, produceAnswer, resolveLlm, resolveFreeLlm, buildPrompt } from '../src/answer.js';
 
-// Ensure no LLM keys leak into tests from the environment.
+// Ensure no LLM keys leak into tests from the environment, and disable the
+// keyless free-AI attempt so tests never touch the network.
 for (const k of [
   'AI_API_KEY', 'AI_BASE_URL', 'AI_MODEL',
   'OPENAI_API_KEY', 'GEMINI_API_KEY', 'GROQ_API_KEY', 'DEEPSEEK_API_KEY',
@@ -10,6 +11,7 @@ for (const k of [
 ]) {
   delete process.env[k];
 }
+process.env.DISABLE_FREE_LLM = '1';
 
 const sampleData = {
   query: 'বাংলাদেশের রাজধানী কোথা?',
@@ -41,6 +43,27 @@ const sampleData = {
 
 test('resolveLlm returns null when no keys are configured', () => {
   assert.equal(resolveLlm(), null);
+});
+
+test('resolveFreeLlm is disabled by env and defaults to pollinations', () => {
+  assert.equal(resolveFreeLlm(), null); // DISABLE_FREE_LLM=1 set above
+  delete process.env.DISABLE_FREE_LLM;
+  try {
+    const free = resolveFreeLlm();
+    assert.equal(free.provider, 'pollinations');
+    assert.equal(free.free, true);
+    assert.ok(free.chatUrl.includes('pollinations.ai'));
+  } finally {
+    process.env.DISABLE_FREE_LLM = '1';
+  }
+});
+
+test('fallback answer is AI-overview shaped: flowing lead, no engine tags', () => {
+  const out = fallbackAnswer(sampleData);
+  assert.ok(out.includes('## সংক্ষিপ্ত সারাংশ'));
+  assert.ok(!out.includes('([google])'), 'should not show raw engine tags');
+  assert.ok(!out.includes('([duckduckgo])'));
+  assert.ok(out.includes('## মূল তথ্য'));
 });
 
 test('fallbackAnswer writes Bengali structure for Bengali queries', () => {

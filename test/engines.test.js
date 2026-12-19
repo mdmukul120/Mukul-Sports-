@@ -5,6 +5,7 @@ import * as bing from '../src/engines/bing.js';
 import * as duckduckgo from '../src/engines/duckduckgo.js';
 import * as brave from '../src/engines/brave.js';
 import * as mojeek from '../src/engines/mojeek.js';
+import { ENGINES } from '../src/engines/index.js';
 import { extractText } from '../src/extract.js';
 import {
   googleHtml,
@@ -116,6 +117,13 @@ test('mojeek parser extracts results', async () => {
   } finally {
     restore();
   }
+});
+
+test('registry exposes only Google and Bing (product decision)', () => {
+  assert.deepEqual(
+    ENGINES.map((e) => e.name),
+    ['google', 'bing'],
+  );
 });
 
 test('extractText keeps article body, drops nav/footer/script, gets title', () => {

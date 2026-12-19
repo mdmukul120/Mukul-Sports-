@@ -1,13 +1,10 @@
 // Mukul AI Search — frontend (chat UI + SSE client)
 'use strict';
 
-const ENGINES = ['google', 'bing', 'duckduckgo', 'brave', 'mojeek'];
+const ENGINES = ['google', 'bing'];
 const ENGINE_LABELS = {
   google: 'Google',
   bing: 'Bing',
-  duckduckgo: 'DuckDuckGo',
-  brave: 'Brave',
-  mojeek: 'Mojeek',
 };
 
 const chat = document.getElementById('chat');
@@ -302,8 +299,8 @@ async function streamAnswer(query) {
         const mins = Math.round((payload.totalMs || 0) / 100) / 10;
         const modeTxt =
           payload.mode === 'llm'
-            ? `AI মডেল: ${payload.model || payload.provider}`
-            : `<span class="warn">ফ্রি ব্যাকআপ সারাংশ (LLM key সেট করা নেই${payload.llmError ? ' / AI মডেল ব্যর্থ' : ''})</span>`;
+            ? `AI উত্তর${payload.free ? ' (ফ্রি)' : ''}: ${payload.model || payload.provider}`
+            : `<span class="warn">সার্চ তথ্য থেকে সারাংশ${payload.llmError ? ' (AI ব্যর্থ)' : ''}</span>`;
         metaLine.innerHTML = `${mins}s · ${modeTxt} · ইঞ্জিন: ${payload.engines.filter((e) => e.ok).length}/${payload.engines.length} সফল`;
         metaLine.hidden = false;
         if (payload.mode !== 'llm' && !sourcesShown) sourcesEl.hidden = true;
@@ -417,14 +414,18 @@ fetch('/api/health')
   .then((h) => {
     const badge = document.getElementById('modeBadge');
     const note = document.getElementById('llmNote');
-    if (h.llm) {
+    if (h.llm && h.free) {
+      badge.textContent = 'AI: ফ্রি AI চালু';
+      badge.classList.add('llm');
+      note.textContent = 'কোনো key ছাড়াই AI উত্তর তৈরি হচ্ছে';
+    } else if (h.llm) {
       badge.textContent = 'AI: ON (' + h.llm + ')';
       badge.classList.add('llm');
       note.textContent = 'AI মডেল চালু আছে';
     } else {
-      badge.textContent = 'AI: ফ্রি মোড';
+      badge.textContent = 'AI: নেই';
       badge.classList.add('free');
-      note.textContent = 'LLM key নেই — ফ্রি সারাংশ মোড';
+      note.textContent = 'AI উত্তর বন্ধ — শুধু সার্চ সারাংশ';
     }
   })
   .catch(() => {});
