@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mukul AI — সার্চ ইঞ্জিন AI উত্তর</title>
+  <meta name="description" content="Google ও Bing-এ একসাথে সার্চ করে AI-বিশ্লেষণ করা উত্তর — ব্রাউজারের AI Overview-এর মতো" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">M</div>
+        <div class="brand-text">
+          <h1>Mukul AI</h1>
+          <p>Google · Bing — দুই ইঞ্জিনে একসাথে সার্চ, ব্রাউজারের AI Overview-এর মতো উত্তর</p>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span id="modeBadge" class="badge" title="AI উত্তর তৈরির মোড">…</span>
+      </div>
+    </header>
+
+    <main id="chat" class="chat">
+      <section id="welcome" class="welcome">
+        <div class="welcome-card">
+          <div class="welcome-emoji">🔎</div>
+          <h2>যেকোনো প্রশ্ন করুন</h2>
+          <p>আমি গুগল ও বিং-এ একসাথে সার্চ করব। প্রতিটি ইঞ্জিনের AI-mode উত্তর
+             ও ওয়েবপেজের বিষয়বস্তু বিশ্লেষণ করে — ব্রাউজারের AI Overview-এর মতো
+             একটা প্রবাহিত, সুন্দর উত্তর দেব।</p>
+          <div class="suggestions">
+            <button class="chip">বাংলাদেশের সদ্য ক্রিকেট দলের সদস্যদের তালিকা</button>
+            <button class="chip">২০২৬ সালে প্রযুক্তির সবচেয়ে বড় আবিষ্কার কোনগুলো?</button>
+            <button class="chip">How does photosynthesis work?</button>
+            <button class="chip">মুক্তিযুদ্ধের ইতিহাস সংক্ষেপে বলুন</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="composer-wrap">
+      <form id="composer" class="composer">
+        <textarea id="input" rows="1" placeholder="আপনার প্রশ্ন লিখুন… (Enter = পাঠান, Shift+Enter = নতুন লাইন)" autocomplete="off"></textarea>
+        <button id="sendBtn" type="submit" aria-label="পাঠান">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+        </button>
+      </form>
+      <div class="composer-note">উত্তর সব সার্চ ইঞ্জিনের ফলাফল বিশ্লেষণ করে তৈরি হয় · <span id="llmNote">…</span></div>
+    </footer>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
