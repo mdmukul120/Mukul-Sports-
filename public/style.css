@@ -173,6 +173,15 @@ body {
 .answer h2, .answer h3 { font-size: 17px; margin: 18px 0 8px; line-height: 1.4; }
 .answer h2:first-child, .answer h3:first-child { margin-top: 4px; }
 .answer p { margin: 8px 0; }
+/* headline answer paragraph — like Google AI Overview's highlighted answer */
+.answer p.lead {
+  background: rgba(79, 140, 255, 0.14);
+  border-left: 3px solid var(--accent);
+  padding: 10px 14px;
+  border-radius: 0 10px 10px 0;
+  font-size: 16px;
+  color: #f2f6ff;
+}
 .answer ul, .answer ol { margin: 8px 0; padding-left: 22px; }
 .answer li { margin: 4px 0; }
 .answer a { color: var(--accent); text-decoration: none; }

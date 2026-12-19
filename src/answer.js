@@ -99,14 +99,16 @@ function buildPrompt(query, lang, context) {
     ``,
     `User question: """${query}"""`,
     ``,
-    `Write the best possible answer, in the style of a search engine's AI overview: a clear, flowing, self-contained answer that does not read like a list of search results.`,
+    `Write the best possible answer, formatted exactly like a search engine's AI overview (e.g. Google's AI Overview).`,
     `Rules:`,
     `- Answer in ${langName} — the same language as the user's question. Never switch languages.`,
     `- Base the answer ONLY on the provided data. If sources disagree, mention both sides briefly.`,
-    `- Lead with a short direct answer (2-4 sentences), then add well-structured details with markdown headings/bullets where useful.`,
-    `- Cite important claims with [1], [2] style markers matching the numbered search results list.`,
+    `- Structure (strict):`,
+    `  1. Start with ONE direct-answer paragraph (2-4 sentences) that answers the question outright — this is the headline answer, make it self-contained.`,
+    `  2. Then 2-4 bullet points, each beginning with a short bold label followed by a colon, e.g. "**Outdoor Feel:** ..." or "**প্রভাব:** ...".`,
+    `  3. Then one short sources line: 2-5 of the most relevant sources as inline markdown links (use their real URLs from the data).`,
+    `  4. End with ONE friendly follow-up question to the user about their topic.`,
     `- Do NOT invent facts, numbers, or URLs. If the data is insufficient, say so honestly.`,
-    `- End with a "উৎস / Sources" or "Sources" section listing the 3-6 most relevant URLs as a markdown list (the numbers matching your citations).`,
     `- Output markdown only, no preamble like "Here is the answer".`,
     ``,
     `--- DATA FROM SEARCH ENGINES ---`,
@@ -114,13 +116,30 @@ function buildPrompt(query, lang, context) {
   ].join('\n');
 }
 
-/** Stream the LLM answer; calls onDelta(textChunk) as tokens arrive. */
+/** Stream the LLM answer; calls onDelta(textChunk) as tokens arrive.
+ *  Retries once on failure — but only if nothing was streamed yet (so the
+ *  client never sees duplicated text). */
 async function streamLlm({ llm, prompt, onDelta }) {
+  let emitted = 0;
+  const guarded = (d) => {
+    emitted += 1;
+    onDelta(d);
+  };
+  try {
+    return await streamOnce({ llm, prompt, onDelta: guarded });
+  } catch (err) {
+    if (emitted > 0) throw err;
+    await new Promise((r) => setTimeout(r, 700));
+    return await streamOnce({ llm, prompt, onDelta: guarded });
+  }
+}
+
+async function streamOnce({ llm, prompt, onDelta }) {
   const controller = new AbortController();
   // Keep worst-case totals inside the Vercel 60s function limit.
   const llmTimeout = llm.free
-    ? IS_VERCEL ? 35000 : 45000
-    : IS_VERCEL ? 45000 : 60000;
+    ? IS_VERCEL ? 30000 : 45000
+    : IS_VERCEL ? 40000 : 60000;
   const timer = setTimeout(() => controller.abort(), llmTimeout);
   try {
     const url = llm.chatUrl || `${llm.baseUrl}/chat/completions`;
@@ -271,6 +290,12 @@ export function fallbackAnswer({ query, results, pages, aiAnswers, lang }, { llm
     parts.push(`- [${r.title || r.url}](${r.url})`);
   }
   if (!results.length) parts.push('- —');
+
+  parts.push(
+    bn
+      ? '\n_আরও কিছু জানতে চান? প্রশ্ন করুন — আমি Google ও Bing থেকে খুঁজে উত্তর দেব।_'
+      : '\n_Want to know more? Just ask — I will search Google and Bing for you._',
+  );
 
   if (llmError) {
     parts.push(

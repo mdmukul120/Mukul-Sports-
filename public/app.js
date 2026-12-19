@@ -33,6 +33,7 @@ function renderMarkdown(md) {
   let list = null; // 'ul' | 'ol'
   let inCode = false;
   let codeBuf = [];
+  let leadDone = false; // first paragraph = headline answer (AI-overview style)
 
   const closeList = () => {
     if (list) {
@@ -103,7 +104,12 @@ function renderMarkdown(md) {
       continue;
     }
     closeList();
-    out.push(`<p>${inlineMd(line)}</p>`);
+    if (!leadDone) {
+      leadDone = true;
+      out.push(`<p class="lead">${inlineMd(line)}</p>`);
+    } else {
+      out.push(`<p>${inlineMd(line)}</p>`);
+    }
   }
   if (inCode) out.push(`<pre><code>${codeBuf.join('\n')}</code></pre>`);
   closeList();
@@ -408,14 +414,18 @@ document.querySelectorAll('.suggestions .chip').forEach((chip) => {
   chip.addEventListener('click', () => submit(chip.textContent));
 });
 
-/* health check → mode badge */
-fetch('/api/health')
+/* health check (with live AI probe) → mode badge */
+fetch('/api/health?probe=1')
   .then((r) => r.json())
   .then((h) => {
     const badge = document.getElementById('modeBadge');
     const note = document.getElementById('llmNote');
-    if (h.llm && h.free) {
-      badge.textContent = 'AI: ফ্রি AI চালু';
+    if (h.probe && h.probe.ok === false) {
+      badge.textContent = 'AI: সমস্যা';
+      badge.classList.add('free');
+      note.textContent = `AI সার্ভার সাড়া দিচ্ছে না (${h.probe.error || 'unknown'}) — সার্চ সারাংশ দেখাবে`;
+    } else if (h.llm && h.free) {
+      badge.textContent = 'AI: ফ্রি AI চালু ✓';
       badge.classList.add('llm');
       note.textContent = 'কোনো key ছাড়াই AI উত্তর তৈরি হচ্ছে';
     } else if (h.llm) {

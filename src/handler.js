@@ -73,19 +73,83 @@ function sseSend(res) {
   };
 }
 
-/** GET /api/health */
-export function healthHandler(_req, res) {
+/** Live probe of the active AI endpoint (cached 60s). */
+let probeCache = { at: 0, value: null };
+
+async function runProbe() {
+  const now = Date.now();
+  if (probeCache.value && now - probeCache.at < 60_000) return probeCache.value;
+
   const keyed = resolveLlm();
   const active = keyed || resolveFreeLlm();
-  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-  res.end(
-    JSON.stringify({
-      ok: true,
-      llm: active ? active.provider : null,
-      free: !keyed && !!active,
-      model: active ? active.model : null,
-    }),
-  );
+  let value;
+  if (!active) {
+    value = { ok: null, skipped: true };
+  } else {
+    const t0 = Date.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    try {
+      const url = active.chatUrl || `${active.baseUrl}/chat/completions`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(active.key ? { Authorization: `Bearer ${active.key}` } : {}),
+        },
+        body: JSON.stringify({
+          model: active.model,
+          stream: false,
+          max_tokens: 5,
+          messages: [{ role: 'user', content: 'Reply with just: ok' }],
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json().catch(() => null);
+      const text = json?.choices?.[0]?.message?.content || '';
+      value = { ok: !!text.trim(), ms: Date.now() - t0, provider: active.provider };
+    } catch (err) {
+      value = {
+        ok: false,
+        ms: Date.now() - t0,
+        provider: active.provider,
+        error: (err?.message || String(err)).slice(0, 140),
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  probeCache = { at: now, value };
+  return value;
+}
+
+/**
+ * GET /api/health — config status. Add ?probe=1 to run a live 4s check of
+ * the active AI endpoint (used by the UI badge).
+ */
+export async function healthHandler(req, res) {
+  try {
+    const keyed = resolveLlm();
+    const active = keyed || resolveFreeLlm();
+    const wantProbe = String(req?.url || '').includes('probe=1');
+    const probe = wantProbe ? await runProbe() : null;
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(
+      JSON.stringify({
+        ok: true,
+        llm: active ? active.provider : null,
+        free: !keyed && !!active,
+        model: active ? active.model : null,
+        probe,
+      }),
+    );
+  } catch (err) {
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, error: err?.message || 'health check failed' }));
+    }
+  }
 }
 
 /** POST /api/answer — SSE stream of search progress + answer. */

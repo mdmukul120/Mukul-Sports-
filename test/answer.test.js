@@ -103,3 +103,12 @@ test('buildPrompt pins the answer language and forbids invention', () => {
   assert.ok(p.includes('Do NOT invent'));
   assert.ok(p.includes('context-here'));
 });
+
+test('buildPrompt enforces the Google AI Overview answer format', () => {
+  const p = buildPrompt('q', 'en', 'ctx');
+  assert.ok(p.includes('AI overview'), 'style reference');
+  assert.ok(p.includes('direct-answer paragraph'), 'headline paragraph first');
+  assert.ok(p.includes('bold label'), 'labeled bullets');
+  assert.ok(p.includes('follow-up question'), 'closing follow-up question');
+  assert.ok(p.includes('inline markdown links'), 'inline source links');
+});
